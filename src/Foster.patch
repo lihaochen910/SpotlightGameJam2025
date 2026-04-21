@@ -1,0 +1,309 @@
+diff --git forkSrcPrefix/Framework/Graphics/Batcher.cs forkDstPrefix/Framework/Graphics/Batcher.cs
+index 32c5b79332434d974b707c072804bacae285e6c4..bc0962e6b294239217f8ce71260e747b7c1b277f 100644
+--- forkSrcPrefix/Framework/Graphics/Batcher.cs
++++ forkDstPrefix/Framework/Graphics/Batcher.cs
+@@ -46,6 +46,11 @@ public class Batcher : IDisposable
+ 	/// </summary>
+ 	public Matrix3x2 Matrix = Matrix3x2.Identity;
+ 
++	/// <summary>
++	/// If true, destination positions will be rounded before being drawn.
++	/// </summary>
++	public bool ShouldRoundDestinations = true;
++
+ 	/// <summary>
+ 	/// The current Scissor Value of the Batcher
+ 	/// </summary>
+@@ -71,6 +76,8 @@ public class Batcher : IDisposable
+ 	/// </summary>
+ 	public int BatchCount => batches.Count + (currentBatch.Elements > 0 ? 1 : 0);
+ 
++	public int MatrixStackLength => matrixStack.Count;
++
+ 	private readonly Stack<Matrix3x2> matrixStack = [];
+ 	private readonly Stack<RectInt?> scissorStack = [];
+ 	private readonly Stack<BlendMode> blendStack = [];
+@@ -92,6 +99,7 @@ public class Batcher : IDisposable
+ 	private int indexCount = 0;
+ 	private int currentBatchInsert;
+ 	private bool meshDirty;
++	private bool shouldIgnoreRoundingDestinations;
+ 
+ 	private static readonly Color NormalMode = new(255, 0, 0, 0);
+ 	private static readonly Color WashMode = new(0, 255, 0, 0);
+@@ -659,10 +667,10 @@ public class Batcher : IDisposable
+ 	{
+ 		Request(4, 6, out var vertices, out var indices, out var offset);
+ 
+-		vertices[0].Pos = Vector2.Transform(v0, Matrix);
+-		vertices[1].Pos = Vector2.Transform(v1, Matrix);
+-		vertices[2].Pos = Vector2.Transform(v2, Matrix);
+-		vertices[3].Pos = Vector2.Transform(v3, Matrix);
++		vertices[0].Pos = RoundPositionIfNeeded(Vector2.Transform(v0, Matrix));
++		vertices[1].Pos = RoundPositionIfNeeded(Vector2.Transform(v1, Matrix));
++		vertices[2].Pos = RoundPositionIfNeeded(Vector2.Transform(v2, Matrix));
++		vertices[3].Pos = RoundPositionIfNeeded(Vector2.Transform(v3, Matrix));
+ 		vertices[0].Col = color;
+ 		vertices[1].Col = color;
+ 		vertices[2].Col = color;
+@@ -685,10 +693,10 @@ public class Batcher : IDisposable
+ 		SetTexture(texture);
+ 		Request(4, 6, out var vertices, out var indices, out var offset);
+ 
+-		vertices[0].Pos = Vector2.Transform(v0, Matrix);
+-		vertices[1].Pos = Vector2.Transform(v1, Matrix);
+-		vertices[2].Pos = Vector2.Transform(v2, Matrix);
+-		vertices[3].Pos = Vector2.Transform(v3, Matrix);
++		vertices[0].Pos = RoundPositionIfNeeded(Vector2.Transform(v0, Matrix));
++		vertices[1].Pos = RoundPositionIfNeeded(Vector2.Transform(v1, Matrix));
++		vertices[2].Pos = RoundPositionIfNeeded(Vector2.Transform(v2, Matrix));
++		vertices[3].Pos = RoundPositionIfNeeded(Vector2.Transform(v3, Matrix));
+ 		vertices[0].Tex = t0;
+ 		vertices[1].Tex = t1;
+ 		vertices[2].Tex = t2;
+@@ -714,10 +722,10 @@ public class Batcher : IDisposable
+ 	{
+ 		Request(4, 6, out var vertices, out var indices, out var offset);
+ 
+-		vertices[0].Pos = Vector2.Transform(v0, Matrix);
+-		vertices[1].Pos = Vector2.Transform(v1, Matrix);
+-		vertices[2].Pos = Vector2.Transform(v2, Matrix);
+-		vertices[3].Pos = Vector2.Transform(v3, Matrix);
++		vertices[0].Pos = RoundPositionIfNeeded(Vector2.Transform(v0, Matrix));
++		vertices[1].Pos = RoundPositionIfNeeded(Vector2.Transform(v1, Matrix));
++		vertices[2].Pos = RoundPositionIfNeeded(Vector2.Transform(v2, Matrix));
++		vertices[3].Pos = RoundPositionIfNeeded(Vector2.Transform(v3, Matrix));
+ 		vertices[0].Col = c0;
+ 		vertices[1].Col = c1;
+ 		vertices[2].Col = c2;
+@@ -740,10 +748,10 @@ public class Batcher : IDisposable
+ 		SetTexture(texture);
+ 		Request(4, 6, out var vertices, out var indices, out var offset);
+ 
+-		vertices[0].Pos = Vector2.Transform(v0, Matrix);
+-		vertices[1].Pos = Vector2.Transform(v1, Matrix);
+-		vertices[2].Pos = Vector2.Transform(v2, Matrix);
+-		vertices[3].Pos = Vector2.Transform(v3, Matrix);
++		vertices[0].Pos = RoundPositionIfNeeded(Vector2.Transform(v0, Matrix));
++		vertices[1].Pos = RoundPositionIfNeeded(Vector2.Transform(v1, Matrix));
++		vertices[2].Pos = RoundPositionIfNeeded(Vector2.Transform(v2, Matrix));
++		vertices[3].Pos = RoundPositionIfNeeded(Vector2.Transform(v3, Matrix));
+ 		vertices[0].Tex = t0;
+ 		vertices[1].Tex = t1;
+ 		vertices[2].Tex = t2;
+@@ -1673,4 +1681,25 @@ public class Batcher : IDisposable
+ 	}
+ 
+ 	#endregion
++
++	/// <summary>
++	/// Sets if position rounding should be ignored. Useful when you are drawing primitives for debugging.
++	/// </summary>
++	/// <param name="shouldIgnore">If set to <c>true</c> should ignore.</param>
++	public void SetIgnoreRoundingDestinations(bool shouldIgnore)
++	{
++		shouldIgnoreRoundingDestinations = shouldIgnore;
++	}
++
++	// Create a helper method for position rounding (add this as a private method)
++	[MethodImpl(MethodImplOptions.AggressiveInlining)]
++	private Vector2 RoundPositionIfNeeded(Vector2 position)
++	{
++		if (!shouldIgnoreRoundingDestinations && ShouldRoundDestinations)
++		{
++			return new Vector2(Calc.Round(position.X), Calc.Round(position.Y));
++		}
++		return position;
++	}
++
+ }
+diff --git forkSrcPrefix/Framework/Graphics/SpriteFont.cs forkDstPrefix/Framework/Graphics/SpriteFont.cs
+index 8c26aca46bcef0b406797f4e3235e7bfb70d0306..ca703c4f7fcf6fb74941f0134f52c34797f69d86 100644
+--- forkSrcPrefix/Framework/Graphics/SpriteFont.cs
++++ forkDstPrefix/Framework/Graphics/SpriteFont.cs
+@@ -25,6 +25,8 @@ public class SpriteFont : IDisposable
+ 
+ 	private readonly record struct KerningPair(int First, int Second);
+ 
++	public const int Padding = 1;
++
+ 	/// <summary>
+ 	/// Set of ASCII character unicode values
+ 	/// </summary>
+diff --git forkSrcPrefix/Framework/Images/Color.cs forkDstPrefix/Framework/Images/Color.cs
+index 7d131690aad254b4d1f36e1eea4cfe5c2b3894e7..6c799da3c493cbd2b2144205e91812e727138ca1 100644
+--- forkSrcPrefix/Framework/Images/Color.cs
++++ forkDstPrefix/Framework/Images/Color.cs
+@@ -73,7 +73,7 @@ public struct Color : IEquatable<Color>
+ 		A = (byte)(rgba);
+ 	}
+ 
+-	public Color(byte r, byte g, byte b, byte a)
++	public Color(byte r, byte g, byte b, byte a = 255)
+ 	{
+ 		R = r;
+ 		G = g;
+diff --git forkSrcPrefix/Framework/Input/KeyboardState.cs forkDstPrefix/Framework/Input/KeyboardState.cs
+index 17eab93652a816e0c604f4d3e2310fd6b3b0be4d..5c0e75d7d2cba30c1dd58d4eaf198388c20ca32b 100644
+--- forkSrcPrefix/Framework/Input/KeyboardState.cs
++++ forkDstPrefix/Framework/Input/KeyboardState.cs
+@@ -294,6 +294,30 @@ public sealed class KeyboardState
+ 		into.Copy(this);
+ 	}
+ 
++	public Keys[] GetPressedKeys()
++	{
++		// 计算按下的键的数量
++		int count = 0;
++		for (int i = 0; i < pressed.Length; i++)
++		{
++			if (pressed[i])
++				count++;
++		}
++
++		// 创建结果数组
++		var result = new Keys[count];
++
++		// 填充结果数组
++		int index = 0;
++		for (int i = 0; i < pressed.Length; i++)
++		{
++			if (pressed[i])
++				result[index++] = (Keys)i;
++		}
++
++		return result;
++	}
++
+ 	internal void Copy(KeyboardState other)
+ 	{
+ 		Array.Copy(other.pressed, 0, pressed, 0, MaxKeys);
+diff --git forkSrcPrefix/Framework/Utility/Converters.cs forkDstPrefix/Framework/Utility/Converters.cs
+index cc68ea1c84f076011cca0d8dc7ff787e200c5361..a9c6cd8ee926481ac5a311e80d70a80001132e5c 100644
+--- forkSrcPrefix/Framework/Utility/Converters.cs
++++ forkDstPrefix/Framework/Utility/Converters.cs
+@@ -5,7 +5,7 @@ using System.Text.Json.Serialization;
+ 
+ namespace Foster.Framework.JsonConverters;
+ 
+-public class Vector2 : JsonConverter<System.Numerics.Vector2>
++internal class Vector2 : JsonConverter<System.Numerics.Vector2>
+ {
+ 	public override void WriteAsPropertyName(Utf8JsonWriter writer, [DisallowNull] System.Numerics.Vector2 value, JsonSerializerOptions options)
+ 		=> writer.WritePropertyName($"{value.X},{value.Y}");
+@@ -46,4 +46,4 @@ public class Vector2 : JsonConverter<System.Numerics.Vector2>
+ 		writer.WriteNumber("Y", value.Y);
+ 		writer.WriteEndObject();
+ 	}
+-}
+\ No newline at end of file
++}
+diff --git forkSrcPrefix/Framework/App.cs forkDstPrefix/Framework/App.cs
+index 80074868a1bfd3e254796209de6ef13fed24fc2f..3193d3c7352d7f986ac38e4377526783e70bc0a0 100644
+--- forkSrcPrefix/Framework/App.cs
++++ forkDstPrefix/Framework/App.cs
+@@ -27,7 +27,8 @@ public readonly record struct AppConfig
+ 	bool Resizable = true,
+ 	UpdateMode? UpdateMode = null,
+ 	GraphicsDriver PreferredGraphicsDriver = GraphicsDriver.None,
+-	AppFlags Flags = AppFlags.None
++	AppFlags Flags = AppFlags.None,
++	nint ParentWindow = 0
+ );
+ 
+ /// <summary>
+@@ -149,6 +150,10 @@ public abstract class App : IDisposable
+ 		}
+ 	}
+ 
++	public nint ParentWindow { get; protected set; }
++
++	public AppConfig AppConfig => config;
++
+ 	/// <summary>
+ 	/// What action to perform when the user requests for the Application to exit.<br/>
+ 	/// If not assigned, the default behavior will call <see cref="Exit"/>.<br/>
+@@ -189,6 +194,7 @@ public abstract class App : IDisposable
+ 			Log.Info($"Framework: {RuntimeInformation.FrameworkDescription}");
+ 		}
+ 
++		ParentWindow = config.ParentWindow;
+ 		mainThreadID = Environment.CurrentManagedThreadId;
+ 
+ 		// set SDL logging method
+diff --git forkSrcPrefix/Framework/Window.cs forkDstPrefix/Framework/Window.cs
+index 2d2bb03a6206915170272e336311c1e81a103159..473762e414009bc091c78659a318bdfa5357a1bc 100644
+--- forkSrcPrefix/Framework/Window.cs
++++ forkDstPrefix/Framework/Window.cs
+@@ -303,18 +303,52 @@ public sealed class Window : IDrawableTarget
+ 		title = config.WindowTitle;
+ 		GraphicsDevice = graphicsDevice;
+ 
+-		var windowFlags =
+-			SDL_WindowFlags.SDL_WINDOW_HIGH_PIXEL_DENSITY |
+-			SDL_WindowFlags.SDL_WINDOW_HIDDEN;
++		// var windowFlags =
++		// 	SDL_WindowFlags.SDL_WINDOW_HIGH_PIXEL_DENSITY |
++		// 	SDL_WindowFlags.SDL_WINDOW_HIDDEN;
++		//
++		// if (config.Fullscreen)
++		// 	windowFlags |= SDL_WindowFlags.SDL_WINDOW_FULLSCREEN;
++		// if (config.Resizable)
++		// 	windowFlags |= SDL_WindowFlags.SDL_WINDOW_RESIZABLE;
++		//
++		// Handle = SDL_CreateWindow(title, config.Width, config.Height, windowFlags);
++		// if (Handle == IntPtr.Zero)
++		// 	throw Platform.CreateExceptionFromSDL(nameof(SDL_CreateWindow));
++		//
++		// ID = SDL_GetWindowID(Handle);
++
++		var props = SDL_CreateProperties();
++		if ( app.ParentWindow == nint.Zero ) {
++			SDL_SetBooleanProperty( props, SDL_PROP_WINDOW_CREATE_FULLSCREEN_BOOLEAN, config.Fullscreen );
++			SDL_SetStringProperty( props, SDL_PROP_WINDOW_CREATE_TITLE_STRING, title );
++		}
++		SDL_SetNumberProperty( props, SDL_PROP_WINDOW_CREATE_WIDTH_NUMBER, config.Width );
++		SDL_SetNumberProperty( props, SDL_PROP_WINDOW_CREATE_HEIGHT_NUMBER, config.Height );
++		SDL_SetBooleanProperty( props, SDL_PROP_WINDOW_CREATE_HIDDEN_BOOLEAN, new SDLBool( 1 ) );
++		if ( app.ParentWindow != nint.Zero ) {
++			if ( OperatingSystem.IsWindows() ) {
++				SDL_SetPointerProperty( props, SDL_PROP_WINDOW_CREATE_WIN32_HWND_POINTER, app.ParentWindow );
++			}
++			else if ( OperatingSystem.IsMacOS() ) {
++				// SDL_SetBooleanProperty( props, SDL_PROP_WINDOW_CREATE_TRANSPARENT_BOOLEAN, new SDLBool( 0 ) );
++				SDL_SetPointerProperty( props, SDL_PROP_WINDOW_CREATE_COCOA_VIEW_POINTER, app.ParentWindow );
++				// SDL_SetPointerProperty( props, SDL_PROP_WINDOW_CREATE_COCOA_WINDOW_POINTER, app.ParentWindow );
++				// SDL_SetPointerProperty( props, SDL_PROP_WINDOW_COCOA_WINDOW_POINTER, app.ParentWindow );
++				// SDL_SetPointerProperty( props, SDL_PROP_WINDOW_CREATE_PARENT_POINTER, app.ParentWindow );
++			}
++			else if ( OperatingSystem.IsLinux() ) {
++				SDL_SetPointerProperty( props, SDL_PROP_WINDOW_CREATE_X11_WINDOW_NUMBER, app.ParentWindow );
++			}
++		}
++		Handle = SDL_CreateWindowWithProperties(props);
+ 
+-		if (config.Fullscreen)
+-			windowFlags |= SDL_WindowFlags.SDL_WINDOW_FULLSCREEN;
+-		if (config.Resizable)
+-			windowFlags |= SDL_WindowFlags.SDL_WINDOW_RESIZABLE;
++		// Handle = SDL_CreateWindow(title, config.Width, config.Height, windowFlags);
++		if ( Handle == IntPtr.Zero ) {
++			throw Platform.CreateExceptionFromSDL($"{nameof(SDL_CreateWindow)}: {SDL_GetError()}");
++		}
+ 
+-		Handle = SDL_CreateWindow(title, config.Width, config.Height, windowFlags);
+-		if (Handle == IntPtr.Zero)
+-			throw Platform.CreateExceptionFromSDL(nameof(SDL_CreateWindow));
++		SDL_DestroyProperties(props);
+ 
+ 		ID = SDL_GetWindowID(Handle);
+ 	}
+@@ -424,7 +458,7 @@ public sealed class Window : IDrawableTarget
+ 			app.RunOnMainThread(StopTextInput);
+ 		}
+ 	}
+-	
++
+ 	/// <summary>
+ 	/// Brings focus to the Window
+ 	/// </summary>
